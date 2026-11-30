@@ -1,0 +1,112 @@
+version: 2
+
+# Tests unitaires : on donne à un modèle des lignes inventées (given)
+# et on vérifie ce qu'il doit produire (expect). Ils testent la logique, pas les données réelles.
+
+unit_tests:
+
+  # R5 et R6 : les 6 écritures de date, les montants et les taux
+  - name: test_pret_conversion_dates_montants_taux
+    description: "Chaque écriture de date, de montant et de taux trouvée dans TB_PRET est convertie correctement ; une valeur illisible donne NULL."
+    model: _stg_pret_deduplicated
+    given:
+      - input: source('bronze', 'tb_pret')
+        rows:
+          - {id_pret: '1', dt_pret: '06/01/2016',   mt_pret: '444 000,00',     tx_interet_pret: '3,68',   nb_duree_remboursement: '240'}
+          - {id_pret: '2', dt_pret: ' 06/01/2016 ', mt_pret: '16000,00',       tx_interet_pret: '3.68',   nb_duree_remboursement: '24'}
+          - {id_pret: '3', dt_pret: '2026-08-01',   mt_pret: '17600.00',       tx_interet_pret: '3,68 %', nb_duree_remboursement: '300'}
+          - {id_pret: '4', dt_pret: '06-02-2016',   mt_pret: '236 000,00 €',   tx_interet_pret: '0,5',    nb_duree_remboursement: '60'}
+          - {id_pret: '5', dt_pret: '01.08.2026',   mt_pret: '2 000,00',       tx_interet_pret: '7,50',   nb_duree_remboursement: '120'}
+          - {id_pret: '6', dt_pret: '17/04/16',     mt_pret: '650 000,00',     tx_interet_pret: '2,1',    nb_duree_remboursement: '180'}
+          - {id_pret: '7', dt_pret: '32/13/2026',   mt_pret: 'abc',            tx_interet_pret: 'N/A',    nb_duree_remboursement: '-'}
+    expect:
+      rows:
+        - {id_pret: '1', dt_pret: '2016-01-06', mt_pret: 444000.00, tx_interet_pret: 3.68, nb_duree_remboursement: 240}
+        - {id_pret: '2', dt_pret: '2016-01-06', mt_pret: 16000.00,  tx_interet_pret: 3.68, nb_duree_remboursement: 24}
+        - {id_pret: '3', dt_pret: '2026-08-01', mt_pret: 17600.00,  tx_interet_pret: 3.68, nb_duree_remboursement: 300}
+        - {id_pret: '4', dt_pret: '2016-02-06', mt_pret: 236000.00, tx_interet_pret: 0.50, nb_duree_remboursement: 60}
+        - {id_pret: '5', dt_pret: '2026-08-01', mt_pret: 2000.00,   tx_interet_pret: 7.50, nb_duree_remboursement: 120}
+        - {id_pret: '6', dt_pret: '2016-04-17', mt_pret: 650000.00, tx_interet_pret: 2.10, nb_duree_remboursement: 180}
+        - {id_pret: '7', dt_pret: null,         mt_pret: null,      tx_interet_pret: null, nb_duree_remboursement: null}
+
+  # R4 : une copie exacte reçoit rn = 2
+  - name: test_pret_doublon_exact
+    description: "Deux lignes identiques pour le même id_pret : la première a rn = 1, la copie a rn = 2."
+    model: _stg_pret_deduplicated
+    given:
+      - input: source('bronze', 'tb_pret')
+        rows:
+          - {id_pret: '10', dt_pret: '06/01/2016', mt_pret: '1000,00', tx_interet_pret: '3,68', nb_duree_remboursement: '24', cd_type_pret: 'TP001'}
+          - {id_pret: '10', dt_pret: '06/01/2016', mt_pret: '1000,00', tx_interet_pret: '3,68', nb_duree_remboursement: '24', cd_type_pret: 'TP001'}
+          - {id_pret: '11', dt_pret: '07/01/2016', mt_pret: '2000,00', tx_interet_pret: '3,68', nb_duree_remboursement: '24', cd_type_pret: 'TP001'}
+    expect:
+      rows:
+        - {id_pret: '10', rn: 1}
+        - {id_pret: '10', rn: 2}
+        - {id_pret: '11', rn: 1}
+
+  # Motifs de rejet : manquant, invalide, doublon
+  - name: test_pret_motifs_de_rejet
+    description: "Une date vide donne 'missing loan date', une date illisible 'invalid loan date', une copie 'duplicate key'. Une ligne correcte n'est pas rejetée."
+    model: stg_pret_rejected
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: ref('_stg_pret_deduplicated')
+        rows:
+          - {id_pret: '1', dt_pret_raw: null,         dt_pret: null,         mt_pret_raw: '1000', mt_pret: 1000, nb_duree_remboursement_raw: '24', nb_duree_remboursement: 24, tx_interet_pret_raw: '3', tx_interet_pret: 3, cd_type_pret: 'TP001', id_emprunteur: '1', cd_statut_pret: 'SP001', cd_periodicite_remboursement: 'PR001', rn: 1}
+          - {id_pret: '2', dt_pret_raw: '32/13/2026', dt_pret: null,         mt_pret_raw: '1000', mt_pret: 1000, nb_duree_remboursement_raw: '24', nb_duree_remboursement: 24, tx_interet_pret_raw: '3', tx_interet_pret: 3, cd_type_pret: 'TP001', id_emprunteur: '1', cd_statut_pret: 'SP001', cd_periodicite_remboursement: 'PR001', rn: 1}
+          - {id_pret: '3', dt_pret_raw: '06/01/2016', dt_pret: '2016-01-06', mt_pret_raw: 'abc',  mt_pret: null, nb_duree_remboursement_raw: '24', nb_duree_remboursement: 24, tx_interet_pret_raw: '3', tx_interet_pret: 3, cd_type_pret: 'TP001', id_emprunteur: '1', cd_statut_pret: 'SP001', cd_periodicite_remboursement: 'PR001', rn: 1}
+          - {id_pret: '4', dt_pret_raw: '06/01/2016', dt_pret: '2016-01-06', mt_pret_raw: '1000', mt_pret: 1000, nb_duree_remboursement_raw: '24', nb_duree_remboursement: 24, tx_interet_pret_raw: '3', tx_interet_pret: 3, cd_type_pret: 'TP001', id_emprunteur: '1', cd_statut_pret: 'SP001', cd_periodicite_remboursement: 'PR001', rn: 2}
+          - {id_pret: '5', dt_pret_raw: '06/01/2016', dt_pret: '2016-01-06', mt_pret_raw: '1000', mt_pret: 1000, nb_duree_remboursement_raw: '24', nb_duree_remboursement: 24, tx_interet_pret_raw: '3', tx_interet_pret: 3, cd_type_pret: 'TP001', id_emprunteur: '1', cd_statut_pret: 'SP001', cd_periodicite_remboursement: 'PR001', rn: 1}
+    expect:
+      rows:
+        - {id_pret: '1', rejected_reason: 'missing loan date'}
+        - {id_pret: '2', rejected_reason: 'invalid loan date'}
+        - {id_pret: '3', rejected_reason: 'invalid loan amount'}
+        - {id_pret: '4', rejected_reason: 'duplicate key'}
+
+  # R3 : les 4 écritures de valeur manquante deviennent NULL, sans rejeter l'emprunteur
+  - name: test_emprunteur_valeurs_manquantes
+    description: "'', '-', 'N/A' et 'NULL' deviennent un vrai NULL ; l'emprunteur reste dans stg_emprunteur car email, civilité et code postal sont facultatifs."
+    model: stg_emprunteur
+    given:
+      - input: ref('_stg_emprunteur_deduplicated')
+        rows:
+          - {id_emprunteur: '1', lb_nom_emprunteur: 'Martin', lb_prenom_emprunteur: 'Jean', dt_naissance_emprunteur: '1980-01-01', lb_civilite_emprunteur: null, lb_email_emprunteur: null, cd_postal_emprunteur: null, cd_type_emprunteur: 'TE001', cd_statut_emprunteur: 'SE001', rn: 1}
+          - {id_emprunteur: '2', lb_nom_emprunteur: null,     lb_prenom_emprunteur: 'Paul', dt_naissance_emprunteur: '1980-01-01', lb_civilite_emprunteur: 'M.', lb_email_emprunteur: null, cd_postal_emprunteur: null, cd_type_emprunteur: 'TE001', cd_statut_emprunteur: 'SE001', rn: 1}
+    expect:
+      rows:
+        - {id_emprunteur: '1', lb_email_emprunteur: null}
+
+  - name: test_emprunteur_nettoyage_texte
+    description: "Les 4 écritures de valeur manquante donnent NULL ; le nom est mis en forme (trim, initcap, espaces multiples)."
+    model: _stg_emprunteur_deduplicated
+    given:
+      - input: source('bronze', 'tb_emprunteur')
+        rows:
+          - {id_emprunteur: ' 1 ', lb_nom_emprunteur: '  DUPONT   martin ', lb_prenom_emprunteur: 'jean', dt_naissance_emprunteur: '01/01/1980', lb_email_emprunteur: '',     lb_civilite_emprunteur: 'M.',  cd_postal_emprunteur: '06000'}
+          - {id_emprunteur: '2',   lb_nom_emprunteur: 'Leroy',              lb_prenom_emprunteur: 'Anne', dt_naissance_emprunteur: '01/01/1980', lb_email_emprunteur: '-',    lb_civilite_emprunteur: 'N/A', cd_postal_emprunteur: 'NULL'}
+          - {id_emprunteur: '3',   lb_nom_emprunteur: 'Roux',               lb_prenom_emprunteur: 'Marc', dt_naissance_emprunteur: '01/01/1980', lb_email_emprunteur: 'n/a',  lb_civilite_emprunteur: 'Mme', cd_postal_emprunteur: ' 35000 '}
+    expect:
+      rows:
+        - {id_emprunteur: '1', lb_nom_emprunteur: 'Dupont Martin', lb_prenom_emprunteur: 'Jean', lb_email_emprunteur: null, lb_civilite_emprunteur: 'M.', cd_postal_emprunteur: '06000', dt_naissance_emprunteur: '1980-01-01'}
+        - {id_emprunteur: '2', lb_nom_emprunteur: 'Leroy',         lb_prenom_emprunteur: 'Anne', lb_email_emprunteur: null, lb_civilite_emprunteur: null, cd_postal_emprunteur: null,    dt_naissance_emprunteur: '1980-01-01'}
+        - {id_emprunteur: '3', lb_nom_emprunteur: 'Roux',          lb_prenom_emprunteur: 'Marc', lb_email_emprunteur: null, lb_civilite_emprunteur: 'Mme', cd_postal_emprunteur: '35000', dt_naissance_emprunteur: '1980-01-01'}
+
+  # Référentiels : trim, espaces multiples, initcap et doublon (exemple type_pret)
+  - name: test_type_pret_nettoyage_et_doublon
+    description: "'TP003 ' et 'TP003' sont le même code ; 'Prêt  automobile' devient 'Prêt Automobile' ; la copie a rn = 2."
+    model: _stg_type_pret_deduplicated
+    given:
+      - input: source('bronze', 'tb_type_pret')
+        rows:
+          - {cd_type_pret: 'TP003 ', lb_type_pret: 'Prêt  automobile'}
+          - {cd_type_pret: 'TP003',  lb_type_pret: 'Prêt automobile'}
+          - {cd_type_pret: '',       lb_type_pret: 'Sans code'}
+    expect:
+      rows:
+        - {cd_type_pret: 'TP003', lb_type_pret: 'Prêt Automobile', rn: 1}
+        - {cd_type_pret: 'TP003', lb_type_pret: 'Prêt Automobile', rn: 2}
+        - {cd_type_pret: null,    lb_type_pret: 'Sans Code',       rn: 1}

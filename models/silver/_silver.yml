@@ -1,0 +1,205 @@
+version: 2
+
+# Tests de données du SILVER (modèle en flocon).
+# Pour chaque table : la clé est unique et non nulle, et chaque clé étrangère existe dans sa dimension.
+
+models:
+
+  # ---------------------------------------------------------------- Calendrier (année > semestre > trimestre > mois > jour)
+  - name: dim_annee
+    description: "Une ligne par année (2015 à 2030). La clé est l'année."
+    columns:
+      - name: id_dim_annee
+        data_tests: [unique, not_null]
+
+  - name: dim_semestre
+    description: "Une ligne par semestre et par année. Clé : année * 10 + semestre (20262 = S2 2026)."
+    columns:
+      - name: id_dim_semestre
+        data_tests: [unique, not_null]
+      - name: id_dim_annee
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_annee'), field: id_dim_annee}}
+
+  - name: dim_trimestre
+    description: "Une ligne par trimestre et par année. Clé : année * 10 + trimestre (20263 = T3 2026)."
+    columns:
+      - name: id_dim_trimestre
+        data_tests: [unique, not_null]
+      - name: id_dim_semestre
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_semestre'), field: id_dim_semestre}}
+
+  - name: dim_mois
+    description: "Une ligne par mois et par année. Clé : année * 100 + mois (202608 = Août 2026)."
+    columns:
+      - name: id_dim_mois
+        data_tests: [unique, not_null]
+      - name: id_dim_trimestre
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_trimestre'), field: id_dim_trimestre}}
+
+  - name: dim_calendar
+    description: "Une ligne par jour. Clé AAAAMMJJ (20260801)."
+    columns:
+      - name: id_dim_calendar
+        data_tests: [unique, not_null]
+      - name: dt_calendar
+        data_tests: [unique, not_null]
+      - name: id_dim_mois
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_mois'), field: id_dim_mois}}
+
+  # ---------------------------------------------------------------- Géographie (région > département > code postal)
+  - name: dim_region
+    columns:
+      - name: id_dim_region
+        data_tests: [unique, not_null]
+      - name: cd_region
+        data_tests: [unique, not_null]
+
+  - name: dim_department
+    columns:
+      - name: id_dim_department
+        data_tests: [unique, not_null]
+      - name: cd_department
+        data_tests: [unique, not_null]
+      - name: id_dim_region
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_region'), field: id_dim_region}}
+
+  - name: dim_code_postal
+    description: "Une ligne par code postal (et non par code INSEE comme chez le prof)."
+    columns:
+      - name: id_dim_code_postal
+        data_tests: [unique, not_null]
+      - name: cd_postal
+        data_tests: [unique, not_null]
+      - name: id_dim_department
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_department'), field: id_dim_department}}
+
+  # ---------------------------------------------------------------- Référentiels
+  - name: dim_type_emprunteur
+    columns:
+      - name: id_dim_type_emprunteur
+        data_tests: [unique, not_null]
+  - name: dim_statut_emprunteur
+    columns:
+      - name: id_dim_statut_emprunteur
+        data_tests: [unique, not_null]
+  - name: dim_type_pret
+    columns:
+      - name: id_dim_type_pret
+        data_tests: [unique, not_null]
+  - name: dim_statut_pret
+    columns:
+      - name: id_dim_statut_pret
+        data_tests: [unique, not_null]
+  - name: dim_periodicite_remboursement
+    columns:
+      - name: id_dim_periodicite_remboursement
+        data_tests: [unique, not_null]
+  - name: dim_mode_remboursement
+    columns:
+      - name: id_dim_mode_remboursement
+        data_tests: [unique, not_null]
+
+  # ---------------------------------------------------------------- Emprunteur (SCD type 2)
+  - name: dim_emprunteur
+    description: "Une ligne par version d'emprunteur (snapshot snap_emprunteur). Une seule version courante par emprunteur."
+    data_tests:
+      # Un emprunteur ne peut pas avoir deux versions qui commencent au même moment
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [id_emprunteur, valid_from]
+    columns:
+      - name: id_dim_emprunteur
+        data_tests: [unique, not_null]
+      - name: id_emprunteur
+        data_tests: [not_null]
+      - name: is_current_version
+        data_tests:
+          - accepted_values: {arguments: {values: [0, 1]}}
+      - name: id_dim_code_postal
+        description: "Facultatif : NULL si l'emprunteur n'a pas de code postal."
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_code_postal'), field: id_dim_code_postal}}
+      - name: id_dim_type_emprunteur
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_type_emprunteur'), field: id_dim_type_emprunteur}}
+      - name: id_dim_statut_emprunteur
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_statut_emprunteur'), field: id_dim_statut_emprunteur}}
+
+  # ---------------------------------------------------------------- Faits
+  - name: fact_pret
+    description: "Une ligne par prêt, reliée à 5 dimensions."
+    columns:
+      - name: id_pret
+        data_tests: [unique, not_null]
+      - name: id_dim_calendar
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_calendar'), field: id_dim_calendar}}
+      - name: id_dim_emprunteur
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_emprunteur'), field: id_dim_emprunteur}}
+      - name: id_dim_type_pret
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_type_pret'), field: id_dim_type_pret}}
+      - name: id_dim_statut_pret
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_statut_pret'), field: id_dim_statut_pret}}
+      - name: id_dim_periodicite_remboursement
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_periodicite_remboursement'), field: id_dim_periodicite_remboursement}}
+
+  - name: fact_remboursement
+    description: "Une ligne par remboursement. Reprend toutes les dimensions du prêt ; aucune clé étrangère vers fact_pret."
+    columns:
+      - name: id_remboursement
+        data_tests: [unique, not_null]
+      - name: id_pret
+        description: "Simple colonne (dimension dégénérée), pas une clé étrangère."
+        data_tests: [not_null]
+      - name: id_dim_calendar_remboursement
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_calendar'), field: id_dim_calendar}}
+      - name: id_dim_calendar_pret
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_calendar'), field: id_dim_calendar}}
+      - name: id_dim_emprunteur
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_emprunteur'), field: id_dim_emprunteur}}
+      - name: id_dim_type_pret
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_type_pret'), field: id_dim_type_pret}}
+      - name: id_dim_statut_pret
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_statut_pret'), field: id_dim_statut_pret}}
+      - name: id_dim_periodicite_remboursement
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_periodicite_remboursement'), field: id_dim_periodicite_remboursement}}
+      - name: id_dim_mode_remboursement
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_mode_remboursement'), field: id_dim_mode_remboursement}}

@@ -1,0 +1,41 @@
+name: 'ipret'
+version: '1.0.0'
+ 
+profile: 'ipret'
+ 
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+ 
+clean-targets:
+  - "target"
+  - "dbt_packages"
+ 
+models:
+  ipret:
+    staging:
+      +materialized: view
+    silver:
+      +materialized: table
+      +schema: silver
+    gold:
+      +materialized: table
+      +schema: gold
+ 
+seeds:
+  ipret:
+    file_zone_geographique:
+      +delimiter: "|"
+      +column_types:
+        code_commune_postal: varchar
+        code_postal: varchar
+        code_departement: varchar
+        code_region: varchar
+ 
+vars:
+  # Années couvertes par le calendrier SILVER (dim_annee ... dim_calendar)
+  calendar_start_year: 2015
+  calendar_end_year: 2030

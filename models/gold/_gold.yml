@@ -1,0 +1,88 @@
+version: 2
+
+# Tests de données du GOLD (modèle en étoile).
+# Le point important : chaque clé des faits doit exister dans sa dimension GOLD
+# (le calendrier GOLD est filtré, il ne doit perdre aucune date utilisée).
+
+models:
+
+  - name: gold_dim_calendar
+    description: "Calendrier aplati (jour, mois, trimestre, semestre, année), limité aux dates des faits."
+    columns:
+      - name: id_dim_calendar
+        data_tests: [unique, not_null]
+
+  - name: gold_dim_emprunteur
+    description: "Emprunteur aplati : type, statut et géographie. Une ligne par version SCD2."
+    columns:
+      - name: id_dim_emprunteur
+        data_tests: [unique, not_null]
+      - name: lb_type_emprunteur
+        data_tests: [not_null]
+      - name: lb_statut_emprunteur
+        data_tests: [not_null]
+
+  - name: gold_dim_type_pret
+    columns:
+      - name: id_dim_type_pret
+        data_tests: [unique, not_null]
+  - name: gold_dim_statut_pret
+    columns:
+      - name: id_dim_statut_pret
+        data_tests: [unique, not_null]
+  - name: gold_dim_periodicite_remboursement
+    columns:
+      - name: id_dim_periodicite_remboursement
+        data_tests: [unique, not_null]
+  - name: gold_dim_mode_remboursement
+    columns:
+      - name: id_dim_mode_remboursement
+        data_tests: [unique, not_null]
+
+  - name: gold_fact_pret
+    description: "Une ligne par prêt. Clés vers les 5 dimensions GOLD."
+    columns:
+      - name: id_pret
+        data_tests: [unique, not_null]
+      - name: id_dim_calendar
+        data_tests:
+          - relationships: {arguments: {to: ref('gold_dim_calendar'), field: id_dim_calendar}}
+      - name: id_dim_emprunteur
+        data_tests:
+          - relationships: {arguments: {to: ref('gold_dim_emprunteur'), field: id_dim_emprunteur}}
+      - name: id_dim_type_pret
+        data_tests:
+          - relationships: {arguments: {to: ref('gold_dim_type_pret'), field: id_dim_type_pret}}
+      - name: id_dim_statut_pret
+        data_tests:
+          - relationships: {arguments: {to: ref('gold_dim_statut_pret'), field: id_dim_statut_pret}}
+      - name: id_dim_periodicite_remboursement
+        data_tests:
+          - relationships: {arguments: {to: ref('gold_dim_periodicite_remboursement'), field: id_dim_periodicite_remboursement}}
+
+  - name: gold_fact_remboursement
+    description: "Une ligne par remboursement. Clés vers les dimensions GOLD, aucune vers gold_fact_pret."
+    columns:
+      - name: id_remboursement
+        data_tests: [unique, not_null]
+      - name: id_dim_calendar_remboursement
+        data_tests:
+          - relationships: {arguments: {to: ref('gold_dim_calendar'), field: id_dim_calendar}}
+      - name: id_dim_calendar_pret
+        data_tests:
+          - relationships: {arguments: {to: ref('gold_dim_calendar'), field: id_dim_calendar}}
+      - name: id_dim_emprunteur
+        data_tests:
+          - relationships: {arguments: {to: ref('gold_dim_emprunteur'), field: id_dim_emprunteur}}
+      - name: id_dim_type_pret
+        data_tests:
+          - relationships: {arguments: {to: ref('gold_dim_type_pret'), field: id_dim_type_pret}}
+      - name: id_dim_statut_pret
+        data_tests:
+          - relationships: {arguments: {to: ref('gold_dim_statut_pret'), field: id_dim_statut_pret}}
+      - name: id_dim_periodicite_remboursement
+        data_tests:
+          - relationships: {arguments: {to: ref('gold_dim_periodicite_remboursement'), field: id_dim_periodicite_remboursement}}
+      - name: id_dim_mode_remboursement
+        data_tests:
+          - relationships: {arguments: {to: ref('gold_dim_mode_remboursement'), field: id_dim_mode_remboursement}}

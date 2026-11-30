@@ -1,0 +1,126 @@
+version: 2
+
+# Tests unitaires du SILVER : lignes inventées (given) et résultat attendu (expect).
+
+unit_tests:
+
+  # SCD2 : quelle version de l'emprunteur pour un prêt ?
+  - name: test_fact_pret_version_emprunteur_scd2
+    description: >
+      L'emprunteur E1 a deux versions : v1 (id 1) du 01/11 au 10/11/2026, v2 (id 2) depuis le 10/11/2026.
+      Un prêt antérieur au premier snapshot prend v1, un prêt du 05/11 prend v1, un prêt du 15/11 prend v2.
+      Un emprunteur inconnu et un type de prêt inconnu donnent un motif de rejet.
+    model: _fact_pret_joined
+    given:
+      - input: ref('stg_pret')
+        rows:
+          - {id_pret: 'P1', dt_pret: '2020-01-01', id_emprunteur: 'E1', cd_type_pret: 'TP001', cd_statut_pret: 'SP001', cd_periodicite_remboursement: 'PR001'}
+          - {id_pret: 'P2', dt_pret: '2026-11-05', id_emprunteur: 'E1', cd_type_pret: 'TP001', cd_statut_pret: 'SP001', cd_periodicite_remboursement: 'PR001'}
+          - {id_pret: 'P3', dt_pret: '2026-11-15', id_emprunteur: 'E1', cd_type_pret: 'TP001', cd_statut_pret: 'SP001', cd_periodicite_remboursement: 'PR001'}
+          - {id_pret: 'P4', dt_pret: '2026-11-15', id_emprunteur: 'E9', cd_type_pret: 'TP001', cd_statut_pret: 'SP001', cd_periodicite_remboursement: 'PR001'}
+          - {id_pret: 'P5', dt_pret: '2026-11-15', id_emprunteur: 'E1', cd_type_pret: 'TPX',   cd_statut_pret: 'SP001', cd_periodicite_remboursement: 'PR001'}
+      - input: ref('dim_calendar')
+        rows:
+          - {id_dim_calendar: 20200101, dt_calendar: '2020-01-01'}
+          - {id_dim_calendar: 20261105, dt_calendar: '2026-11-05'}
+          - {id_dim_calendar: 20261115, dt_calendar: '2026-11-15'}
+      - input: ref('dim_emprunteur')
+        rows:
+          - {id_dim_emprunteur: 1, id_emprunteur: 'E1', valid_from: '2026-11-01 00:00:00', valid_to: '2026-11-10 00:00:00'}
+          - {id_dim_emprunteur: 2, id_emprunteur: 'E1', valid_from: '2026-11-10 00:00:00', valid_to: null}
+      - input: ref('dim_type_pret')
+        rows:
+          - {id_dim_type_pret: 1, cd_type_pret: 'TP001'}
+      - input: ref('dim_statut_pret')
+        rows:
+          - {id_dim_statut_pret: 1, cd_statut_pret: 'SP001'}
+      - input: ref('dim_periodicite_remboursement')
+        rows:
+          - {id_dim_periodicite_remboursement: 1, cd_periodicite_remboursement: 'PR001'}
+    expect:
+      rows:
+        - {id_pret: 'P1', id_dim_emprunteur: 1,    rejected_reason: null}
+        - {id_pret: 'P2', id_dim_emprunteur: 1,    rejected_reason: null}
+        - {id_pret: 'P3', id_dim_emprunteur: 2,    rejected_reason: null}
+        - {id_pret: 'P4', id_dim_emprunteur: null, rejected_reason: 'unknown borrower'}
+        - {id_pret: 'P5', id_dim_emprunteur: 2,    rejected_reason: 'unknown loan type'}
+
+  # Pas de lien entre faits : le remboursement reprend les clés du prêt
+  - name: test_fact_remboursement_reprend_dimensions_du_pret
+    description: >
+      R1 reprend les clés de dimension de son prêt P1. R2 rembourse un prêt rejeté : il est rejeté.
+      R3 a un mode inconnu. R4 rembourse un prêt qui n'existe pas.
+    model: _fact_remboursement_joined
+    given:
+      - input: ref('stg_remboursement')
+        rows:
+          - {id_remboursement: 'R1', dt_remboursement: '2026-08-01', id_pret: 'P1', cd_mode_remboursement: 'MR001'}
+          - {id_remboursement: 'R2', dt_remboursement: '2026-08-01', id_pret: 'P2', cd_mode_remboursement: 'MR001'}
+          - {id_remboursement: 'R3', dt_remboursement: '2026-08-01', id_pret: 'P1', cd_mode_remboursement: 'MRX'}
+          - {id_remboursement: 'R4', dt_remboursement: '2026-08-01', id_pret: 'P9', cd_mode_remboursement: 'MR001'}
+      - input: ref('_fact_pret_joined')
+        rows:
+          - {id_pret: 'P1', id_dim_calendar: 20160106, id_dim_emprunteur: 7, id_dim_type_pret: 2, id_dim_statut_pret: 3, id_dim_periodicite_remboursement: 1, rejected_reason: null}
+          - {id_pret: 'P2', id_dim_calendar: 20160106, id_dim_emprunteur: null, id_dim_type_pret: 2, id_dim_statut_pret: 3, id_dim_periodicite_remboursement: 1, rejected_reason: 'unknown borrower'}
+      - input: ref('dim_calendar')
+        rows:
+          - {id_dim_calendar: 20260801, dt_calendar: '2026-08-01'}
+      - input: ref('dim_mode_remboursement')
+        rows:
+          - {id_dim_mode_remboursement: 1, cd_mode_remboursement: 'MR001'}
+    expect:
+      rows:
+        - {id_remboursement: 'R1', id_dim_calendar_remboursement: 20260801, id_dim_calendar_pret: 20160106, id_dim_emprunteur: 7, id_dim_type_pret: 2, id_dim_statut_pret: 3, rejected_reason: null}
+        - {id_remboursement: 'R2', id_dim_calendar_remboursement: 20260801, id_dim_calendar_pret: null, id_dim_emprunteur: null, id_dim_type_pret: null, id_dim_statut_pret: null, rejected_reason: 'unknown or rejected loan'}
+        - {id_remboursement: 'R3', id_dim_calendar_remboursement: 20260801, id_dim_calendar_pret: 20160106, id_dim_emprunteur: 7, id_dim_type_pret: 2, id_dim_statut_pret: 3, rejected_reason: 'unknown repayment method'}
+        - {id_remboursement: 'R4', id_dim_calendar_remboursement: 20260801, id_dim_calendar_pret: null, id_dim_emprunteur: null, id_dim_type_pret: null, id_dim_statut_pret: null, rejected_reason: 'unknown or rejected loan'}
+
+  # Un code postal sur deux départements
+  - name: test_code_postal_sur_deux_departements
+    description: "13780 (1 commune dans le 13, 1 dans le 83) va dans le 13 ; 05700 (2 communes dans le 05, 1 dans le 26) va dans le 05."
+    model: dim_code_postal
+    given:
+      - input: ref('stg_file_zone_geographique')
+        rows:
+          - {code_postal: '13780', code_department: '13'}
+          - {code_postal: '13780', code_department: '83'}
+          - {code_postal: '05700', code_department: '26'}
+          - {code_postal: '05700', code_department: '05'}
+          - {code_postal: '05700', code_department: '05'}
+      - input: ref('dim_department')
+        rows:
+          - {id_dim_department: 5,  cd_department: '05'}
+          - {id_dim_department: 13, cd_department: '13'}
+          - {id_dim_department: 26, cd_department: '26'}
+          - {id_dim_department: 83, cd_department: '83'}
+    expect:
+      rows:
+        - {id_dim_code_postal: 1, cd_postal: '05700', id_dim_department: 5}
+        - {id_dim_code_postal: 2, cd_postal: '13780', id_dim_department: 13}
+
+  # Code postal facultatif, mais rejet s'il est rempli et inconnu
+  - name: test_emprunteur_code_postal_facultatif
+    description: "Sans code postal : gardé. Code postal inconnu : rejeté. Type inconnu : rejeté."
+    model: _dim_emprunteur_joined
+    given:
+      - input: ref('snap_emprunteur')
+        rows:
+          - {id_emprunteur: 'E1', cd_postal_emprunteur: null,    cd_type_emprunteur: 'TE001', cd_statut_emprunteur: 'SE001', dbt_valid_to: null}
+          - {id_emprunteur: 'E2', cd_postal_emprunteur: '99999', cd_type_emprunteur: 'TE001', cd_statut_emprunteur: 'SE001', dbt_valid_to: null}
+          - {id_emprunteur: 'E3', cd_postal_emprunteur: '35000', cd_type_emprunteur: 'TEX',   cd_statut_emprunteur: 'SE001', dbt_valid_to: null}
+          - {id_emprunteur: 'E4', cd_postal_emprunteur: '35000', cd_type_emprunteur: 'TE001', cd_statut_emprunteur: 'SE001', dbt_valid_to: '2026-11-10 00:00:00'}
+      - input: ref('dim_code_postal')
+        rows:
+          - {id_dim_code_postal: 1, cd_postal: '35000'}
+      - input: ref('dim_type_emprunteur')
+        rows:
+          - {id_dim_type_emprunteur: 1, cd_type_emprunteur: 'TE001'}
+      - input: ref('dim_statut_emprunteur')
+        rows:
+          - {id_dim_statut_emprunteur: 1, cd_statut_emprunteur: 'SE001'}
+    expect:
+      rows:
+        - {id_emprunteur: 'E1', id_dim_code_postal: null, is_current_version: 1, rejected_reason: null}
+        - {id_emprunteur: 'E2', id_dim_code_postal: null, is_current_version: 1, rejected_reason: 'unknown postal code'}
+        - {id_emprunteur: 'E3', id_dim_code_postal: 1,    is_current_version: 1, rejected_reason: 'unknown borrower type'}
+        - {id_emprunteur: 'E4', id_dim_code_postal: 1,    is_current_version: 0, rejected_reason: null}
